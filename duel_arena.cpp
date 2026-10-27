@@ -59,13 +59,41 @@ static thread_local duel_arena* active_arena = nullptr;
 duel_arena* current_duel_arena() { return active_arena; }
 duel_arena_scope::duel_arena_scope(duel_arena* arena) : previous(active_arena) { active_arena = arena; }
 duel_arena_scope::~duel_arena_scope() { active_arena = previous; }
-duel_arena::duel_arena(size_t size) : storage(static_cast<uint8_t*>(std::malloc(size))), capacity(size) {
+// A thread keeps its last duel's block for its next duel, cleared where that
+// duel used it, so that the next finds it as fresh memory.  Taking 256 MB from
+// the system for each duel and giving it back, its pages faulted in anew each
+// time, cost eight threads a third of their duels' time.
+namespace {
+struct kept_block {
+	uint8_t* storage{};
+	size_t capacity{};
+	size_t touched{};
+	~kept_block() { std::free(storage); }
+};
+thread_local kept_block kept;
+}
+duel_arena::duel_arena(size_t size) : storage(nullptr), capacity(size) {
+	if(kept.storage && kept.capacity == size) {
+		storage = kept.storage;
+		std::memset(storage, 0, kept.touched);
+		kept.storage = nullptr;
+	} else {
+		storage = static_cast<uint8_t*>(std::malloc(size));
+	}
 	if(!storage) throw std::bad_alloc();
 	freed = static_cast<void**>(allocate(classes * sizeof(void*), alignof(std::max_align_t)));
 	for(size_t index = 0; index < classes; ++index)
 		freed[index] = nullptr;
 }
-duel_arena::~duel_arena() { std::free(storage); }
+duel_arena::~duel_arena() {
+	if(!kept.storage) {
+		kept.storage = storage;
+		kept.capacity = capacity;
+		kept.touched = peak > used_bytes ? peak : used_bytes;
+		return;
+	}
+	std::free(storage);
+}
 void* duel_arena::allocate(size_t size, size_t alignment) {
 	const size_t aligned = (used_bytes + alignment - 1) & ~(alignment - 1);
 	if(aligned > capacity || size > capacity - aligned) {
@@ -74,6 +102,7 @@ void* duel_arena::allocate(size_t size, size_t alignment) {
 	}
 	void* result = storage + aligned;
 	used_bytes = aligned + size;
+	if(used_bytes > peak) peak = used_bytes;
 	return result;
 }
 void* duel_arena::obtain(size_t size) {
@@ -116,6 +145,7 @@ void* duel_arena::reallocate(void* ptr, size_t old_size, size_t new_size) {
 			throw std::bad_alloc();
 		}
 		used_bytes += extra;
+		if(used_bytes > peak) peak = used_bytes;
 		return ptr;
 	}
 	void* result = obtain(new_size);

@@ -14,6 +14,8 @@ class duel_arena {
 	uint8_t* storage;
 	size_t capacity;
 	size_t used_bytes{};
+	// The most the duel used, which is cleared before its block serves another duel.
+	size_t peak{};
 	// The first freed Lua block of each size class, at the start of the arena.
 	void** freed{};
 	// Whether an allocation found no room since the duel began or was last
