@@ -20,7 +20,10 @@ void OCG_GetVersion(int* major, int* minor) {
 		*minor = OCG_VERSION_MINOR;
 }
 
-int OCG_CreateDuel(OCG_Duel* out_ocg_duel, const OCG_DuelOptions* options_ptr) {
+// A duel made with an arena keeps all it allocates in a block of its own, which
+// is what lets it be snapshotted; one made without allocates as the host does,
+// bounded only by the machine.
+static int create_duel(OCG_Duel* out_ocg_duel, const OCG_DuelOptions* options_ptr, bool with_arena) {
 	if(out_ocg_duel == nullptr)
 		return OCG_DUEL_CREATION_NO_OUTPUT;
 	auto options = *options_ptr;
@@ -48,13 +51,17 @@ int OCG_CreateDuel(OCG_Duel* out_ocg_duel, const OCG_DuelOptions* options_ptr) {
 	duel_arena* arena = nullptr;
 	duel* duelPtr = nullptr;
 	try {
-		// The WC2011 full deck pool can retain substantially more Lua/group
-		// bookkeeping than the early prototype fixtures.  Snapshots copy only
-		// arena.used(), so reserve address space generously without increasing
-		// per-snapshot payload.
-		arena = new duel_arena(256u * 1024u * 1024u);
-		duel_arena_scope scope(arena);
-		duelPtr = new duel(options, valid_lua_lib, arena);
+		if(with_arena) {
+			// The WC2011 full deck pool can retain substantially more Lua/group
+			// bookkeeping than the early prototype fixtures.  Snapshots copy only
+			// arena.used(), so reserve address space generously without increasing
+			// per-snapshot payload.
+			arena = new duel_arena(256u * 1024u * 1024u);
+			duel_arena_scope scope(arena);
+			duelPtr = new duel(options, valid_lua_lib, arena);
+		} else {
+			duelPtr = new duel(options, valid_lua_lib);
+		}
 	} catch(const std::bad_alloc&) {
 		delete arena;
 		duelPtr = nullptr;
@@ -69,6 +76,14 @@ int OCG_CreateDuel(OCG_Duel* out_ocg_duel, const OCG_DuelOptions* options_ptr) {
 	}
 	*out_ocg_duel = static_cast<OCG_Duel>(duelPtr);
 	return OCG_DUEL_CREATION_SUCCESS;
+}
+
+int OCG_CreateDuel(OCG_Duel* out_ocg_duel, const OCG_DuelOptions* options_ptr) {
+	return create_duel(out_ocg_duel, options_ptr, true);
+}
+
+int OCG_CreateDuelWithoutArena(OCG_Duel* out_ocg_duel, const OCG_DuelOptions* options_ptr) {
+	return create_duel(out_ocg_duel, options_ptr, false);
 }
 
 void OCG_DestroyDuel(OCG_Duel ocg_duel) {
@@ -148,6 +163,8 @@ int OCG_DuelCreateSnapshot(OCG_Duel ocg_duel, OCG_DuelSnapshot* out_snapshot) {
 	if(!ocg_duel || !out_snapshot)
 		return OCG_DUEL_SNAPSHOT_NULL_ARGUMENT;
 	auto* pduel = static_cast<duel*>(ocg_duel);
+	if(!pduel->arena)
+		return OCG_DUEL_SNAPSHOT_NO_ARENA;
 	if(!pduel->can_snapshot())
 		return OCG_DUEL_SNAPSHOT_UNSAFE_BOUNDARY;
 	try {
@@ -175,7 +192,10 @@ int OCG_DuelRestoreSnapshot(OCG_Duel ocg_duel, OCG_DuelSnapshot snapshot) {
 void OCG_DuelDestroySnapshot(OCG_DuelSnapshot snapshot) {
 	delete static_cast<duel::snapshot_state*>(snapshot);
 }
-uint64_t OCG_DuelArenaUsed(OCG_Duel ocg_duel) { return ocg_duel ? static_cast<duel*>(ocg_duel)->arena->used() : 0; }
+uint64_t OCG_DuelArenaUsed(OCG_Duel ocg_duel) {
+	auto* arena = ocg_duel ? static_cast<duel*>(ocg_duel)->arena : nullptr;
+	return arena ? arena->used() : 0;
+}
 uint64_t OCG_DuelSnapshotSize(OCG_DuelSnapshot snapshot) { return snapshot ? static_cast<duel::snapshot_state*>(snapshot)->arena_image.size() : 0; }
 
 // What the host is told, as an error, when a duel's arena has no room left:

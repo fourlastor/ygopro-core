@@ -15,6 +15,8 @@ c++ -std=c++17 -I "$root" "$root/tests/arena_reallocate.cpp" -L "$out" -locgcore
 "$out/arena_reallocate"
 c++ -std=c++17 -I "$root" "$root/tests/arena_full.cpp" -L "$out" -locgcore-snapshot -Wl,-rpath,"$out" -o "$out/arena_full"
 "$out/arena_full"
+c++ -std=c++17 -I "$root" "$root/tests/without_arena.cpp" -L "$out" -locgcore-snapshot -Wl,-rpath,"$out" -o "$out/without_arena"
+"$out/without_arena"
 c++ -std=c++17 -pthread -I "$root" -I "$root/lua/src" "$root/tests/script_bytecode_cache.cpp" -L "$out" -locgcore-snapshot -Wl,-rpath,"$out" -o "$out/script_bytecode_cache"
 "$out/script_bytecode_cache"
 # Reproduce the managed dlopen symbol scope: libstdc++ is globally loaded
