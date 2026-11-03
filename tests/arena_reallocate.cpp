@@ -38,4 +38,13 @@ int main() {
 	for(int i = 0; i < 64; ++i) assert(moved[i] == 0x5a);
 	assert(arena.reallocate(moved, 256, 0) == nullptr);
 	assert(arena.used() == before_failure);
+
+	// Lua frees a null block, of no size, as free() does: that takes nothing,
+	// even from an arena with no room left.
+	duel_arena full(4096);
+	try { for(;;) full.reallocate(nullptr, 0, 16); }
+	catch(const std::bad_alloc&) {}
+	const auto before_null = full.used();
+	assert(full.reallocate(nullptr, 0, 0) == nullptr);
+	assert(full.used() == before_null);
 }

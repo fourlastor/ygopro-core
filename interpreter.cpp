@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 #include <cstring> //std::memcpy
+#include <new> //std::bad_alloc
 #include <utility> //std::exchange
 #include <vector>
 #include "duel.h"
@@ -59,8 +60,16 @@ static bool check_lua_stack_unwinding(lua_State* L) {
 }
 
 interpreter::interpreter(duel* pd, const OCG_DuelOptions& options, bool& valid_lua_lib): coroutines(256), deleted(pd) {
+	// Lua is told that the arena has no room by a null block, as its allocator
+	// must tell it: an exception thrown through it can leave its state half
+	// changed (a stack it was moving, its pointers made offsets).  The arena
+	// remembers that it ran out, and the duel ends there.
 	auto lua_alloc = [](void* ud, void* ptr, size_t old_size, size_t new_size) -> void* {
-		return static_cast<duel_arena*>(ud)->reallocate(ptr, old_size, new_size);
+		try {
+			return static_cast<duel_arena*>(ud)->reallocate(ptr, old_size, new_size);
+		} catch(const std::bad_alloc&) {
+			return nullptr;
+		}
 	};
 	lua_state = pd->arena ? lua_newstate(lua_alloc, pd->arena) : luaL_newstate();
 	if(!check_lua_stack_unwinding(lua_state)) {
@@ -73,6 +82,17 @@ interpreter::interpreter(duel* pd, const OCG_DuelOptions& options, bool& valid_l
 	no_action = 0;
 	call_depth = 0;
 	std::memcpy(lua_getextraspace(lua_state), &pd, sizeof(duel*));
+	// Lua's error outside any protected call, where the arena ran out, leaves
+	// as any allocation that finds no room does: the entry point catches it.
+	if(pd->arena) {
+		lua_atpanic(lua_state, [](lua_State* L) -> int {
+			duel* owner;
+			std::memcpy(&owner, lua_getextraspace(L), sizeof(duel*));
+			if(owner && owner->arena && owner->arena->ran_out())
+				throw std::bad_alloc();
+			return 0;
+		});
+	}
 	// Open basic and used functionality
 	auto open_lib = [L=lua_state](const char* libname, lua_CFunction openf) {
 		ensure_luaL_stack(luaL_requiref, L, libname, openf, 1);

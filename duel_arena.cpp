@@ -126,12 +126,13 @@ void duel_arena::give_back(void* ptr, size_t size) noexcept {
 	freed[index] = ptr;
 }
 void* duel_arena::reallocate(void* ptr, size_t old_size, size_t new_size) {
-	// Where `ptr` is null, `old_size` says what kind of object Lua makes.
-	if(!ptr) return obtain(new_size);
+	// Lua frees a null block, of no size, as free() does: nothing to give back.
 	if(new_size == 0) {
-		give_back(ptr, old_size);
+		if(ptr) give_back(ptr, old_size);
 		return nullptr;
 	}
+	// Where `ptr` is null, `old_size` says what kind of object Lua makes.
+	if(!ptr) return obtain(new_size);
 	if(new_size <= old_size) return ptr;
 	size_t old_rounded, new_rounded;
 	class_of(old_size, old_rounded);
