@@ -1086,14 +1086,26 @@ bool field::process(Processors::GetControl& arg) {
 				change = false;
 			if(reason_effect && !pcard->is_affect_by_effect(reason_effect))
 				change = false;
-			if(!is_flag(DUEL_TRAP_MONSTERS_NOT_USE_ZONE) && ((pcard->get_type() & TYPE_TRAPMONSTER) && get_useable_count(pcard, playerid, LOCATION_SZONE, playerid, LOCATION_REASON::CONTROL) <= 0))
+			if(!is_flag(DUEL_TRAP_MONSTERS_NOT_USE_ZONE) && ((pcard->get_type() & TYPE_TRAPMONSTER) && get_useable_count(pcard, playerid, LOCATION_SZONE, playerid, LOCATION_REASON::CONTROL) <= 0)) {
+				// A Trap Monster the rules give back (no effect changes its
+				// control) that finds no Spell & Trap Zone with the player it
+				// goes to is destroyed, as a monster that finds no Monster Zone
+				// is: kept where it is, the adjustment that gives it back would
+				// ask again forever.
+				if(change && !reason_effect) {
+					targets->container.erase(pcard);
+					arg.destroy_set.insert(pcard);
+					continue;
+				}
 				change = false;
+			}
 			if(!change)
 				targets->container.erase(pcard);
 		}
 		int32_t fcount = get_useable_count(nullptr, playerid, LOCATION_MZONE, playerid, LOCATION_REASON::CONTROL, zone);
 		if(fcount <= 0) {
-			arg.destroy_set.swap(targets->container);
+			arg.destroy_set.insert(targets->container.begin(), targets->container.end());
+			targets->container.clear();
 			arg.step = 5;
 			return FALSE;
 		}
