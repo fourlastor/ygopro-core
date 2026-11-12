@@ -259,8 +259,12 @@ struct DamageStep : public Process<false> {
 };
 struct ForcedBattle : public Process<false> {
 	uint16_t backup_phase;
+	// The attacker and target of a battle the forced one is fought in the
+	// course of, given back to it when the forced battle ends.
+	card* backup_attacker;
+	card* backup_attack_target;
 	ForcedBattle(uint16_t step_) :
-		Process(step_), backup_phase(0) {}
+		Process(step_), backup_phase(0), backup_attacker(nullptr), backup_attack_target(nullptr) {}
 };
 struct AddChain : public Process<false> {
 	bool is_activated_effect;

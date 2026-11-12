@@ -2795,6 +2795,8 @@ bool field::process(Processors::ForcedBattle& arg) {
 			return TRUE;
 		}
 		arg.backup_phase = infos.phase;
+		arg.backup_attacker = core.attacker;
+		arg.backup_attack_target = core.attack_target;
 		auto tmp_attacker = core.forced_attacker;
 		auto tmp_attack_target = core.forced_attack_target;
 		if(!tmp_attacker->is_capable_attack_announce(infos.turn_player))
@@ -2853,8 +2855,11 @@ bool field::process(Processors::ForcedBattle& arg) {
 				pcard->battled_cards.clear();
 			}
 		}
-		core.attacker = nullptr;
-		core.attack_target = nullptr;
+		// A battle the forced one was fought in the course of (a forced attack
+		// at an attack's announcement) goes on with its own attacker and target;
+		// outside a battle there are none.
+		core.attacker = arg.backup_attacker;
+		core.attack_target = arg.backup_attack_target;
 		auto message = pduel->new_message(MSG_NEW_PHASE);
 		message->write<uint16_t>(infos.phase);
 		return TRUE;
