@@ -614,31 +614,27 @@ int32_t interpreter::call_coroutine(int32_t function, uint32_t param_count, lua_
 		return ret_error(R"("CallCoroutine": attempt to call a null function)");
 	if (param_count != params.size())
 		return ret_error(R"("CallCoroutine": incorrect parameter count)");
-	auto it = coroutines.find(function);
+	// A call (step 0) begins a coroutine of its own, also where the function's
+	// last one waits: an effect called again in the course of its own operation
+	// (a replacement asked again while the first destroys, an adjustment made
+	// while it sends cards away) is resolved there, and ends first. What goes on
+	// is the function's latest.
+	auto& running = coroutines[function];
 	lua_State* rthread;
-	if (it == coroutines.end()) {
+	if (step == 0 || running.empty()) {
 		rthread = lua_newthread(lua_state);
 		const auto threadref = ensure_luaL_stack(luaL_ref, lua_state, LUA_REGISTRYINDEX);
 		pushobject(rthread, function);
 		if(!lua_isfunction(rthread, -1)) {
 			ensure_luaL_stack(luaL_unref, lua_state, LUA_REGISTRYINDEX, threadref);
+			if(running.empty())
+				coroutines.erase(function);
 			return ret_error(R"("CallCoroutine": attempt to call an error function)");
 		}
 		++call_depth;
-		auto ret = coroutines.emplace(function, std::make_pair(rthread, threadref));
-		it = ret.first;
+		running.emplace_back(rthread, threadref);
 	} else {
-		if(step == 0) {
-			auto ref = it->second.second;
-			coroutines.erase(it);
-			ensure_luaL_stack(luaL_unref, lua_state, LUA_REGISTRYINDEX, ref);
-			--call_depth;
-			if(call_depth == 0) {
-				pduel->restore_assumes();
-			}
-			return ret_error("recursive event trigger detected.");
-		}
-		rthread = it->second.first;
+		rthread = running.back().first;
 	}
 	push_param(rthread, true);
 	auto prev_state = std::exchange(current_state, rthread);
@@ -657,8 +653,13 @@ int32_t interpreter::call_coroutine(int32_t function, uint32_t param_count, lua_
 		else
 			*yield_value = static_cast<lua_Integer>(lua_tointeger(rthread, -1));
 	}
-	auto ref = it->second.second;
-	coroutines.erase(it);
+	// The coroutine that ends is its function's latest: those begun while it
+	// waited ended before it.
+	auto& ended = coroutines[function];
+	auto ref = ended.back().second;
+	ended.pop_back();
+	if(ended.empty())
+		coroutines.erase(function);
 	ensure_luaL_stack(luaL_unref, lua_state, LUA_REGISTRYINDEX, ref);
 	--call_depth;
 	if(call_depth == 0) {

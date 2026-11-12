@@ -31,7 +31,9 @@ using lua_invalid = lua_obj_helper<LuaParam::DELETED>;
 class interpreter {
 	char msgbuf[128]{};
 public:
-	using coroutine_map = std::unordered_map<int32_t, std::pair<lua_State*, int32_t>>;
+	// Each function's coroutines, the latest last: a function called again while it
+	// waits begins another, which ends before the one it was called under.
+	using coroutine_map = std::unordered_map<int32_t, std::vector<std::pair<lua_State*, int32_t>>>;
 	union lua_param {
 		void* ptr;
 		lua_Integer integer;
