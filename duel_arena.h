@@ -10,6 +10,15 @@
 #include <cstddef>
 #include <cstdint>
 
+// What a duel may take: its arena, reserved whole, its pages taken from the system only
+// as the duel uses them.  A fusion's search for its materials can hold close to a gigabyte
+// of groups it lets go (Chimeratech Overdragon's, through Overload Fusion, where DNA Surgery
+// makes every monster a Machine).
+constexpr size_t duel_arena_capacity = size_t{1024} * 1024 * 1024;
+// The most of its last duel's block a thread keeps for its next duel: a block its duel used
+// more of goes back to the system, so that a thread holds no more than this between duels.
+constexpr size_t duel_arena_kept_most = size_t{256} * 1024 * 1024;
+
 class duel_arena {
 	uint8_t* storage;
 	size_t capacity;

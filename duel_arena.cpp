@@ -86,10 +86,13 @@ duel_arena::duel_arena(size_t size) : storage(nullptr), capacity(size) {
 		freed[index] = nullptr;
 }
 duel_arena::~duel_arena() {
-	if(!kept.storage) {
+	// A block its duel used more of than a thread keeps goes back to the system: kept, the
+	// pages it touched would stay the thread's, and be cleared for every duel after.
+	const size_t touched = peak > used_bytes ? peak : used_bytes;
+	if(!kept.storage && touched <= duel_arena_kept_most) {
 		kept.storage = storage;
 		kept.capacity = capacity;
-		kept.touched = peak > used_bytes ? peak : used_bytes;
+		kept.touched = touched;
 		return;
 	}
 	std::free(storage);

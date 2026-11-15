@@ -56,7 +56,7 @@ static int create_duel(OCG_Duel* out_ocg_duel, const OCG_DuelOptions* options_pt
 			// bookkeeping than the early prototype fixtures.  Snapshots copy only
 			// arena.used(), so reserve address space generously without increasing
 			// per-snapshot payload.
-			arena = new duel_arena(256u * 1024u * 1024u);
+			arena = new duel_arena(duel_arena_capacity);
 			duel_arena_scope scope(arena);
 			duelPtr = new duel(options, valid_lua_lib, arena);
 		} else {
