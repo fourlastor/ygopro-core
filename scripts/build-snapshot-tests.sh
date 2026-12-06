@@ -23,6 +23,8 @@ c++ -std=c++17 -I "$root" "$root/tests/trap_monster_control_back.cpp" -L "$out" 
 "$out/trap_monster_control_back"
 c++ -std=c++17 -I "$root" "$root/tests/function_called_again_while_it_waits.cpp" -L "$out" -locgcore-snapshot -Wl,-rpath,"$out" -o "$out/function_called_again_while_it_waits"
 "$out/function_called_again_while_it_waits"
+c++ -std=c++17 -I "$root" "$root/tests/monster_set_with_no_way.cpp" -L "$out" -locgcore-snapshot -Wl,-rpath,"$out" -o "$out/monster_set_with_no_way"
+"$out/monster_set_with_no_way"
 c++ -std=c++17 -pthread -I "$root" -I "$root/lua/src" "$root/tests/script_bytecode_cache.cpp" -L "$out" -locgcore-snapshot -Wl,-rpath,"$out" -o "$out/script_bytecode_cache"
 "$out/script_bytecode_cache"
 # Reproduce the managed dlopen symbol scope: libstdc++ is globally loaded
