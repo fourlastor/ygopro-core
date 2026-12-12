@@ -204,6 +204,19 @@ int OCG_DuelSwapHiddenCards(OCG_Duel ocg_duel, uint8_t team,
 	}
 	first->apply_field_effect();
 	second->apply_field_effect();
-	game_field.adjust_instant();
+	// Of what the engine brings up to date after a card moves (adjust_instant),
+	// only which cards are negated is done here, which queues nothing.  The rest
+	// can queue a process: a card's destruction of itself, or of a unique card
+	// on the field twice.  A process queued while a selection waits runs before
+	// it once its response is given, and writes over that response (SelfDestroy
+	// and SelfToGrave end by setting the returns to 0): a Main or Battle Phase
+	// command was taken for the first Normal Summon or activation it offers, or
+	// refused where it offers none; a chain window's answer was taken for its
+	// first activation, and a yes for a no.  A card that outlives its own
+	// destruction has it queued at every adjustment: Earthbound Immortal
+	// Ccarayhua, Tribute Summoned with Hardened Armed Dragon, with no face-up
+	// Field Spell.  The duel adjusts the rest at its next adjustment, as it
+	// would have without the exchange.
+	game_field.adjust_disable_check_list();
 	return 1;
 }

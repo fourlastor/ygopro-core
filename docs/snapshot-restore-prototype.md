@@ -84,8 +84,11 @@ using a Visual Studio backend, so Ninja builds remain supported.
 between the deck, the hand and the Spell & Trap Zone.  A search restores a
 snapshot, deals again what one player cannot see with it, and plays the duel
 on from there.  It cancels both cards' field effects, exchanges their slots
-and their placement state, applies the field effects again and calls
-`adjust_instant`, inside the duel's arena scope.  It refuses (returns 0) when
+and their placement state, applies the field effects again and brings up to
+date which cards are negated (`adjust_disable_check_list`), inside the duel's
+arena scope.  Nothing else of `adjust_instant` is done there: a process it
+queues (a card's destruction of itself) would run before the selection that
+waits, once answered, and write over its response.  It refuses (returns 0) when
 a slot is empty or both name the same slot, when a link of the current chain
 is handled by either card or targets it, when a Spell & Trap Zone card is not
 face-down, and when a card that is neither Spell nor Trap would land in that
